@@ -1,0 +1,80 @@
+name: Build C Sources & Deploy WebAssembly
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-web:
+    name: Compile C to WebAssembly
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Emscripten SDK
+        uses: emscripten-core/setup-emsdk@v15
+        with:
+          version: "latest"
+
+      - name: Compile C sources with emcc
+        run: |
+          mkdir -p dist
+          cp web/index.html dist/index.html
+          emcc main.c map.c render.c utilweb.c \
+            -O2 -Wall -Wextra \
+            -s EXIT_RUNTIME=0 \
+            -s EXPORTED_FUNCTIONS='["_main","_webOnKey","_webRestart"]' \
+            -s EXPORTED_RUNTIME_METHODS='["ccall"]' \
+            -o dist/game.js
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  build-windows:
+    name: Build Windows Console Executable
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install MinGW-w64 cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64
+
+      - name: Compile my_game.exe
+        run: |
+          x86_64-w64-mingw32-gcc -Wall -Wextra -O2 -static \
+            main.c map.c render.c utilwin32.c \
+            -o my_game.exe
+
+      - name: Upload Windows .exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: my_game-windows-exe
+          path: my_game.exe
+
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build-web
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

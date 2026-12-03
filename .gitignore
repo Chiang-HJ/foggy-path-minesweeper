@@ -1,0 +1,7 @@
+*.exe
+*.o
+*.obj
+*.wasm
+dist/
+web/game.js
+web/game.wasm
